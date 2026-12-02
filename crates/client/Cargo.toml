@@ -1,0 +1,25 @@
+[package]
+name = "wrd-client"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "wrd-online"
+path = "src/main.rs"
+
+[dependencies]
+wrd-shared = { path = "../shared" }
+wrd-server = { path = "../server" }
+kargui = "0.6"
+# ゲームパッド（XInput / evdev / IOKit をまとめて扱う。振動も）
+gilrs = "0.11"
+# 音を鳴らす（自前のミキサーで重ねる）
+cpal = "0.18"
+lewton = "0.10"
+hound = "3.5"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# サーバーとの通信（wss:// のために rustls）
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

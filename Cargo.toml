@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/shared", "crates/server", "crates/assetgen", "crates/client"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0"
+
+[profile.release]
+opt-level = 3
+codegen-units = 4
+
+# 開発中もゲームが重くならないよう、依存と自分のクレートを最適化しておく
+[profile.dev]
+opt-level = 2
+[profile.dev.package."*"]
+opt-level = 3

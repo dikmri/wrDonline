@@ -1,0 +1,7 @@
+/target
+/logs
+/saves
+*.log
+/.cargo
+/assets_src
+/saves-solo

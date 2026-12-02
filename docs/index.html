@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wrD Online の作り方 — Rust と kargui と無料サーバーで MMO アクション RPG を作る</title>
+<style>
+  :root { --bg:#14121a; --panel:#1e1b27; --ink:#e9e4f2; --dim:#a79fb8; --acc:#b483ff; --acc2:#ffcf5a; --code:#0e0c13; --line:#332d42; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.75 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif; }
+  header { padding:56px 24px 32px; text-align:center; background:linear-gradient(180deg,#2a1f3d,#14121a); }
+  header h1 { margin:0 0 8px; font-size:2.1em; letter-spacing:.04em; }
+  header p { margin:0; color:var(--dim); }
+  main { max-width:920px; margin:0 auto; padding:0 20px 80px; }
+  nav { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 22px; margin:28px 0; }
+  nav ol { margin:6px 0; padding-left:1.4em; columns:2; }
+  nav a { color:var(--ink); text-decoration:none; } nav a:hover { color:var(--acc); }
+  h2 { margin-top:56px; padding-bottom:6px; border-bottom:2px solid var(--acc); font-size:1.5em; }
+  h3 { margin-top:32px; color:var(--acc2); font-size:1.15em; }
+  a { color:var(--acc); }
+  code { background:var(--code); padding:1px 6px; border-radius:4px; font-size:.92em; font-family:"JetBrains Mono","Cascadia Code",monospace; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px 16px; overflow-x:auto; line-height:1.5; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; width:100%; margin:14px 0; font-size:.95em; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--panel); }
+  .shots { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:20px 0; }
+  .shots figure { margin:0; }
+  figure img { width:100%; image-rendering:pixelated; border-radius:6px; border:1px solid var(--line); display:block; }
+  figcaption { color:var(--dim); font-size:.85em; text-align:center; margin-top:4px; }
+  .note { background:#2a2336; border-left:4px solid var(--acc2); padding:10px 16px; border-radius:0 8px 8px 0; margin:16px 0; }
+  .ok { color:#7fe08a; } .ng { color:#ff8080; }
+  @media (max-width:700px){ .shots{grid-template-columns:1fr;} nav ol{columns:1;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>wrD Online の作り方</h1>
+  <p>Rust ＋ kargui ＋ 無料サーバーで、ドット絵の MMO アクション RPG を一から作る手順書</p>
+</header>
+<main>
+
+<div class="shots">
+  <figure><img src="img/Necromancer_best.png" alt="ネクロマンサーが墓地で戦う"><figcaption>ネクロマンサー（嘆きの墓地）</figcaption></figure>
+  <figure><img src="img/Warrior_best.png" alt="ウォリアーが砂漠で戦う"><figcaption>ウォリアー（灼熱の砂漠・ボス戦）</figcaption></figure>
+  <figure><img src="img/Ranger_best.png" alt="レンジャーが洞窟で戦う"><figcaption>レンジャー（奈落の洞窟・魔王出現）</figcaption></figure>
+  <figure><img src="img/ui_tree.png" alt="パッシブツリー"><figcaption>パッシブツリー（PoE 風）</figcaption></figure>
+</div>
+
+<p>この文書は、<strong>人でも AI でも、読んで同じものを作り直せる</strong>ことを目標に書いた、wrD Online の制作記録兼チュートリアルです。
+完成品のソースは同じリポジトリにあります。各章の「やること」を上から順に追えば、空のフォルダから
+「ドット絵・スキルツリー・4 職業（ネクロマンサー含む）・ゲームパッド対応・オンライン同時プレイ」のゲームまで辿り着けます。</p>
+
+<nav>
+<strong>目次</strong>
+<ol>
+  <li><a href="#goal">何を作るか</a></li>
+  <li><a href="#arch">全体の形（3 つのクレート）</a></li>
+  <li><a href="#assets">無料の素材を集める</a></li>
+  <li><a href="#proto">通信を決める</a></li>
+  <li><a href="#server">権威サーバーを作る</a></li>
+  <li><a href="#kargui">kargui で画面を出す</a></li>
+  <li><a href="#render">640×360 の自前描画</a></li>
+  <li><a href="#juice">当たりの気持ちよさ</a></li>
+  <li><a href="#sound">音</a></li>
+  <li><a href="#pad">ゲームパッド</a></li>
+  <li><a href="#rpg">職業・技・ツリー・アイテム</a></li>
+  <li><a href="#test">窓なしで確かめる</a></li>
+  <li><a href="#deploy">無料サーバーに公開する</a></li>
+  <li><a href="#log">つまずいたところ</a></li>
+  <li><a href="#repro">AI に作り直させる時の指示</a></li>
+</ol>
+</nav>
+
+<h2 id="goal">1. 何を作るか</h2>
+<table>
+<tr><th>項目</th><th>決めたこと</th></tr>
+<tr><td>ジャンル</td><td>見下ろし 2D のハクスラ ARPG（Diablo / Path of Exile 風）を、複数人が同じ世界で遊ぶ MMO に</td></tr>
+<tr><td>見た目</td><td>スーファミの『神々のトライフォース』のような 16bit 見下ろし。内部 640×360 を整数倍で広げる</td></tr>
+<tr><td>職業</td><td>ウォリアー／レンジャー／ソーサレス／<strong>ネクロマンサー</strong>（召喚・死体爆破・骨の槍）。各 5 技</td></tr>
+<tr><td>育成</td><td>レベル、技レベル、4 つの技枠、77 個の点のパッシブツリー、ランダム効果つき装備（ノーマル／マジック／レア／ユニーク）</td></tr>
+<tr><td>世界</td><td>町を中心に、草原・森・墓地・砂漠・洞窟が外側へ広がる 1 枚の大地図。各地に強化ボス</td></tr>
+<tr><td>操作</td><td>キーボード＋マウス と ゲームパッド（最初から両対応、振動つき）</td></tr>
+<tr><td>サーバー代</td><td>0 円。<a href="https://freevps.surge.sh/">freevps.surge.sh</a> の一覧から Docker が動く無料枠を使う</td></tr>
+</table>
+
+<h2 id="arch">2. 全体の形</h2>
+<pre><code>wrDonline/
+├─ crates/shared    通信の型・地図生成・データ（職業/技/敵/アイテム/ツリー）・数値計算
+├─ crates/server    権威サーバー（tokio + tokio-tungstenite、20 tick/秒）。lib としても使える
+├─ crates/client    kargui の窓 + 自前描画 + 音(cpal) + パッド(gilrs) + 通信(tungstenite)
+├─ crates/assetgen  集めた素材 → assets/（LPC キャラを重ねる・必要な絵と音だけ写す）
+├─ tools/fetch_assets.py   素材を元サイトから落とす（Python 標準ライブラリのみ）
+├─ assets/          ゲームが読む素材（CREDITS.md つき）
+├─ Dockerfile / render.yaml  サーバーの公開用
+└─ docs/            この文書</code></pre>
+<p>大事な決めごとは 1 つだけです：<strong>ゲームのルールはすべてサーバーが持つ</strong>。
+「ひとりで遊ぶ」も、クライアントの中で同じ <code>World</code> を別スレッドで動かしているだけなので、
+オフラインとオンラインで挙動がずれることがありません。</p>
+<pre><code>// crates/client/src/net.rs（要約）
+pub fn solo(hello: C2S, seed: u64, waker: Waker, persist: bool) -&gt; Conn {
+    // チャネルの向こうで wrd_server::World を 20 回/秒で回す。
+    // オンライン時の WebSocket と同じ Conn（tx/rx）を返すので、ゲーム側は区別しない。
+}</code></pre>
+
+<h2 id="assets">3. 無料の素材を集める</h2>
+<p>ゼルダ風の見下ろしドット絵で、商用可・再配布可・量が揃っているのは <strong>LPC（Liberated Pixel Cup）</strong>系がほぼ唯一の選択肢です。
+キャラクターは <a href="https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator">Universal LPC Spritesheet Character Generator</a> のレイヤー（体・服・武器）を
+<strong>コミット固定</strong>で落とし、assetgen で重ねて 1 枚のシートにします。</p>
+<table>
+<tr><th>種類</th><th>使ったもの</th><th>ライセンス</th></tr>
+<tr><td>地形</td><td>LPC Tile Atlas 1/2、LPC Base Assets</td><td>CC-BY-SA 3.0 / GPL 3.0</td></tr>
+<tr><td>主人公・人型の敵</td><td>ULPC 生成器のレイヤーを重ねる（14 体）</td><td>CC-BY-SA 3.0 / GPL 3.0 / OGA-BY</td></tr>
+<tr><td>魔物</td><td>LPC Monsters（bagzie）、LPC Imp、LPC Golem</td><td>CC-BY-SA / CC-BY</td></tr>
+<tr><td>アイコン</td><td>496 RPG icons（7Soul1）</td><td>CC0</td></tr>
+<tr><td>効果音</td><td>rubberduck 80/100 CC0 SFX、Kenney RPG/Interface、Juhani Junkala 512 SFX</td><td>CC0</td></tr>
+<tr><td>曲</td><td>A Journey Awaits（pbondoer）、Spooky Dungeon、4 Chiptunes Adventure</td><td>CC-BY-SA / CC0</td></tr>
+<tr><td>日本語ドット文字</td><td>k8x12・美咲フォント（門真なむ）の BDF</td><td>自由利用可</td></tr>
+</table>
+<pre><code>python3 tools/fetch_assets.py          # assets_src/ に落とす（git には入れない）
+cargo run -p wrd-assetgen --release    # assets/ と assets/CREDITS.md を作る</code></pre>
+<div class="note">CC-BY-SA の絵を重ねた画像は「派生物」なので、同じ CC-BY-SA で配り、全作者名を CREDITS に書きます。
+assetgen は ULPC の各レイヤーの credits から作者を自動で集めて CREDITS.md に書き出します。プログラム本体（MIT）とは別ライセンスです。</div>
+
+<h2 id="proto">4. 通信を決める</h2>
+<ul>
+  <li>1 本の WebSocket（バイナリ）。1 フレーム = 1 メッセージを <code>postcard</code> で詰める。HTTP の GET には「OK」を返すので、無料ホストの死活確認にそのまま使える。</li>
+  <li><code>C2S</code>: <code>Hello / Move / Cast / SetSlot / SkillUp / Allocate / Respec / Pickup / Equip / Unequip / Sell / Respawn / Chat / Ping</code></li>
+  <li><code>S2C</code>: <code>Welcome / Rejected / Snapshot / Events / Sheet / Vitals / Chat / Pong / Teleported …</code></li>
+  <li><code>PROTOCOL_VERSION</code> を Hello に入れ、違えば丁寧に断る（古いクライアントで壊れない）。</li>
+</ul>
+<h3>動きの同期の考え方</h3>
+<table>
+<tr><th>対象</th><th>方法</th><th>理由</th></tr>
+<tr><td>自分</td><td><strong>クライアント予測</strong>：自分で動かし、位置を Move で送る。サーバーは速さと壁を確かめ、ずれすぎたら Teleported で戻す</td><td>入力の遅れがゼロになる。アクションの手触りの土台</td></tr>
+<tr><td>他人・敵</td><td>20Hz の Snapshot を <strong>0.1 秒遅らせて補間</strong></td><td>ガクつかない</td></tr>
+<tr><td>技</td><td>Cast を送ると同時に、クライアントで見た目と音だけ先に出す。ダメージ・死亡はサーバーの Events で確定</td><td>押した瞬間に反応しつつ、不正はできない</td></tr>
+<tr><td>見える範囲</td><td>半径 26 タイルの中だけ送る（AOI）</td><td>人数が増えても通信量が増えにくい</td></tr>
+</table>
+<p>アカウントは作りません。名前＋クライアントが最初に作る乱数の <code>secret</code> で本人確認し、キャラクターは名前ごとに JSON で保存します。</p>
+
+<h2 id="server">5. 権威サーバー</h2>
+<pre><code>// crates/server/src/main.rs（形だけ）
+let mut interval = tokio::time::interval(Duration::from_micros(1_000_000 / 20));
+loop {
+    tokio::select! {
+        _ = &amp;mut stop      =&gt; { world.save_all(); return; }   // SIGTERM/Ctrl+C で全員保存
+        _ = interval.tick() =&gt; { world.tick(); /* 各プレイヤーへ送る */ }
+        Some(ev) = rx.recv() =&gt; { /* Join / Msg / Leave を world へ */ }
+    }
+}</code></pre>
+<p><code>World</code>（<code>crates/server/src/world.rs</code>）は同期的な普通の構造体で、tokio を知りません。
+だから単体試験が書きやすく、ひとり用でもそのまま再利用できます。中身は：敵の出現（地域ごとの強さ）、敵の頭脳（近接・遠距離・突進・ボスの段階攻撃）、
+技の効果（飛び道具・範囲・召喚・死体）、ダメージ計算（会心・属性・耐性）、経験値、アイテムの抽選、保存。
+ひとり用だけ <code>cheats = true</code> になり、チャットの <code>/lv 12</code>・<code>/tp x y</code> が使えます（確認用）。</p>
+
+<h2 id="kargui">6. kargui で画面を出す</h2>
+<p><a href="https://github.com/dikmri/kargui">kargui</a> は即時モードの Rust GUI です。ゲームでは 2 つの使い方をしました。</p>
+<figure><img src="img/ui_title.png" alt="タイトル画面" style="image-rendering:auto"><figcaption>タイトル：左は kargui の部品、右は Surface に描いた自前の絵</figcaption></figure>
+<h3>タイトル：普通の部品</h3>
+<pre><code>ui.text_input(&amp;mut self.name).label("名前（12 文字まで）");
+ui.radio_group(&amp;mut self.class, &amp;CLASSES);
+if ui.button("ひとりで遊ぶ").clicked() { self.start_solo(); }</code></pre>
+<h3>ゲーム中：Surface 1 枚に全部描く</h3>
+<pre><code>ui.set_padding(0.0, 0.0);                       // 画面いっぱいに
+let mut v = ui.surface(&amp;self.surface).label("ゲーム画面").ime(caret);
+self.pending.extend(v.events().iter().cloned());  // キー・マウス・日本語入力
+let psize = v.pixel_size();                       // 実ピクセルの大きさ
+drop(v);
+if step {                                         // ui.now() が進んだ時だけ 1 歩
+    let events = std::mem::take(&amp;mut self.pending);
+    /* 入力 → 更新 → 640×360 に描く */
+    self.surface.update(w, h, &amp;[IRect::new(0, 0, w as i32, h as i32)],
+                        |out| gfx::upscale(cv, out, w, h, zoom, ab, false));
+}
+ui.request_frame();                               // 毎フレーム描き直す</code></pre>
+<div class="note"><strong>落とし穴：</strong> kargui の <code>view()</code> は 1 フレームに 2 回呼ばれることがあり、入力が来るのは 1 回目だけです。
+また時刻が進まない回にも入力が届くことがあります。最初は「時刻が進んだ回だけ <code>events()</code> を見る」書き方にしていたため、
+試験用の Harness で押したキーが消えていました。<strong>届いた入力はいったん <code>pending</code> に貯め、ゲームを 1 歩進める時にまとめて渡す</strong>のが正解です。
+（kargui の不具合ではなく、アプリ側の誤りでした。小さな再現アプリで kargui の Surface・フォーカス・キーが正しく動くことを確かめています。）</div>
+
+<h2 id="render">7. 640×360 の自前描画</h2>
+<p>GPU は使わず、<code>Vec&lt;u32&gt;</code>（0xRRGGBB）に CPU で描きます。1 フレーム平均 <strong>約 6.5ms</strong>（自動プレイ計測、150fps 相当）。</p>
+<ol>
+  <li><strong>地面</strong>：LPC の「1/4 タイル」オートタイル。地面の種類に高さの順を決め、隣が高い種類なら縁のタイルを重ねる。</li>
+  <li><strong>並べる</strong>：木・岩・墓・人・敵・弾を足元の y で並べて描く。木の陰に入った自分は半透明の影絵を上から重ねて見失わない。</li>
+  <li><strong>効果</strong>：粒（点・火花・煙・破片・光）と、斬撃・輪・火球・稲妻・メテオ・柱などの形。</li>
+  <li><strong>光</strong>：地域ごとの環境光（墓地は青く暗い、洞窟はほぼ真っ暗）× 半分の解像度の光マップ。暗い所でだけ自分の周りを照らす。</li>
+  <li><strong>ブルーム</strong>：明るさ 232 以上を 1/4 解像度でぼかして足す。</li>
+  <li><strong>後処理</strong>：周辺減光、被弾の赤、白フラッシュ、死んだら灰色。整数演算のみで、効果がない画素は飛ばす。</li>
+  <li><strong>広げる</strong>：窓の大きさに合わせて<strong>整数倍</strong>（ドットが揃う）。整数倍だと余白が 14% を超える時だけ端数倍。ズームパンチと色ずれもここで。</li>
+</ol>
+<p>速くしたコツ：光マップを半分の解像度・整数にする（6.45→1.47ms）、ブルームを 1/4 解像度にする（2.5→1.2ms）、後処理で何もしない画素を飛ばす（1.9→0.8ms）。</p>
+
+<h2 id="juice">8. 当たりの気持ちよさ（脳汁）</h2>
+<p>任天堂の桜井政博さん（『桜井政博のゲーム作るには』のヒットストップ・画面の揺れ・ヒットマーク・音の回）、
+社長が訊く『スカイウォードソード』、Vlambeer の「The Art of Screenshake」、「Juice It or Lose It」、
+Squirrel Eiserloh の trauma 方式、Dead Cells・Diablo III の音作り、PoE のドロップ演出を調べ、次の数値にしました（出典は <code>docs/research-game-feel.md</code>）。</p>
+<table>
+<tr><th>項目</th><th>値</th><th>根拠</th></tr>
+<tr><td>通常ヒットのヒットストップ</td><td>3 フレーム、範囲攻撃でも 1 振り 1 回</td><td>桜井：大量に斬るゲームでは控えめに</td></tr>
+<tr><td>重い技</td><td>6〜8 フレーム</td><td>技ごとに止める長さを変える</td></tr>
+<tr><td>会心</td><td>6F 停止 ＋ 0.25 秒の 0.35 倍スロー ＋ 専用音</td><td>Dead Cells、ドラクエの会心</td></tr>
+<tr><td>ボスのとどめ</td><td>20F「ボスストップ」＋白フラッシュ＋0.6 秒スロー＋強い振動</td><td>桜井</td></tr>
+<tr><td>画面の揺れ</td><td>trauma²、最大 6 ゲーム px、整数に丸める、減衰 2.2/s</td><td>Eiserloh、ドット絵向けに小さく</td></tr>
+<tr><td>敵の反応</td><td>2F 真っ白、横に ±1.5px 揺れ、つぶれて戻る、後ろへ押される</td><td>喰らった側を大きく揺らす</td></tr>
+<tr><td>ズームパンチ・色ずれ</td><td>大技で一瞬 3〜12% 寄って戻る、RGB を 1〜3px ずらす</td><td>現代的な派手さ</td></tr>
+<tr><td>ダメージ数字</td><td>跳ねて落ちる、会心は大きく黄色で揺れる</td><td>ARPG の定番</td></tr>
+<tr><td>ドロップ</td><td>レア度で光の柱の色と音を段階的に派手に</td><td>PoE のアイテムフィルター</td></tr>
+<tr><td>移動</td><td>壁に当たっても止めずに沿って滑らせる</td><td>社長が訊く：望まない停止は流れを壊す</td></tr>
+</table>
+
+<h2 id="sound">9. 音</h2>
+<ul>
+  <li><code>cpal</code> で自前のミキサー（最大 56 声、tanh リミッター、大事な音の間は他を下げるダッキング）。曲は別スレッドで ogg を流す。</li>
+  <li>打撃音は Diablo III 流に<strong>重ねる</strong>：「斬る/刺す音（素材）」＋「体に当たる音（素材）」＋「低いドン（その場で合成した thump）」。</li>
+  <li>毎回ピッチ ±6%（約 1 半音）、音量 ±1.5dB をランダムに。同じ音は 25ms 以内に重ねない（範囲攻撃で割れない）。</li>
+  <li>同じ種類の音を <code>sfx/&lt;名前&gt;_0..n</code> として複数持ち、毎回選ぶ。</li>
+</ul>
+
+<h2 id="pad">10. ゲームパッド</h2>
+<ul>
+  <li><code>gilrs</code>（Windows/Linux/macOS、振動つき）。<strong>放射状デッドゾーン 0.18</strong>：<code>|v|&lt;d → 0、それ以外 v/|v| × (|v|−d)/(1−d)</code>。</li>
+  <li>右スティックで狙う。向きから <strong>30° 以内の一番近い敵へ吸い付く</strong>自動照準。スティックを離しても最後の向きを保つ。</li>
+  <li>技は X/Y/B と RT/RB/LT/LB の両方に。A で拾う・復活、Start で持ち物、Back でツリー、パネル内は LB/RB でタブ。</li>
+  <li>振動：当たり 弱 60ms、会心 強 120ms、被弾 強 180ms、ボス撃破 強 500ms。F9 で切り替え。</li>
+</ul>
+
+<h2 id="rpg">11. 職業・技・ツリー・アイテム</h2>
+<table>
+<tr><th>職業</th><th>技（覚えるレベル順）</th></tr>
+<tr><td>ウォリアー</td><td>クリーブ／リープスラム／グラウンドスラム／ウォークライ／ワールウィンド</td></tr>
+<tr><td>レンジャー</td><td>スプリットアロー／ダッシュ／エクスプローシブトラップ／レインオブアローズ／トルネードショット</td></tr>
+<tr><td>ソーサレス</td><td>ファイアボール／フロストノヴァ／チェインライトニング／テレポート／メテオ</td></tr>
+<tr><td><strong>ネクロマンサー</strong></td><td>ボーンスピア／レイズスケルトン（死体から蘇らせるとマナ不要）／ボーンスピリット／コープスエクスプロージョン（死体を爆破）／サモンゴーレム（殴るたびに主人を回復）</td></tr>
+</table>
+<p>能力値は <code>wrd_shared::sheet_stats</code> 1 か所で計算します（職業の基本 ＋ レベル ＋ ツリー ＋ 装備）。サーバーもクライアントも同じ関数を使うので、表示と実際がずれません。
+ツリーは PoE のように中央から職業ごとの入口が 4 方向に分かれ、大きな「要」の点で性格が変わります。アイテムは基本の型 ＋ レア度ごとの数のランダム効果。</p>
+<figure><img src="img/ui_game.png" alt="町"><figcaption>はじまりの町（石畳）と HUD：命と魔力の玉・4 つの技枠・経験値・地図</figcaption></figure>
+
+<h2 id="test">12. 窓なしで確かめる</h2>
+<p>AI が作業する時は人の画面を覗けません。そこで<strong>窓を開けずに遊んで PNG を出す</strong>道具を 2 つ用意しました。これが一番効きました。</p>
+<pre><code># 自動で戦うボットで 16 秒遊び、2 秒ごとと一番派手な瞬間を保存。描画の時間も段ごとに測る
+cargo run -p wrd-client --release -- --shot out 3 14 100 62 16   # 職業 レベル x y 秒
+# 本物のサーバーへつないで確かめる
+WRD_SHOT_URL=ws://127.0.0.1:8080 cargo run -p wrd-client --release -- --shot out 1 1
+# kargui の試験 Harness で本物の窓と同じ経路（タイトル→ひとりで遊ぶ→P でツリー）
+cargo run -p wrd-client --release -- --ui-shot out
+cargo test --workspace</code></pre>
+<p>実際に、木の陰で自分が消える・砂漠が白飛びする・町の床が洞窟に見える・画面が 1 倍でしか広がらない、などをこの絵で見つけて直しました。
+2 つのクライアントを同時に本物のサーバーへつなぎ、ping 33ms・切断なしで一緒に遊べることも確かめています。</p>
+
+<h2 id="deploy">13. 無料サーバーに公開する</h2>
+<p><a href="https://freevps.surge.sh/">freevps.surge.sh</a> の一覧から、条件「Docker が動く・WebSocket が通る・常時でなくてもよい」で選びます。
+サーバーは 1 つのポートで HTTP と WebSocket の両方を受けるので、普通の Web サービスとして置けます。</p>
+<pre><code># Dockerfile（抜粋）: サーバーだけをビルドして小さな debian に載せる
+FROM rust:1-slim AS build
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN cargo build --release -p wrd-server
+FROM debian:bookworm-slim
+COPY --from=build /src/target/release/wrd-server /usr/local/bin/wrd-server
+ENV PORT=8080 WRD_SAVE_DIR=/home/wrd/saves
+CMD ["wrd-server"]</code></pre>
+<h3>Render の場合（いちばん手順が少ない）</h3>
+<ol>
+  <li>このリポジトリを GitHub に置く。</li>
+  <li>Render → <em>New → Blueprint</em> → リポジトリを選ぶ。<code>render.yaml</code> の通り free の Web Service が立つ。</li>
+  <li>できた URL <code>https://xxx.onrender.com</code> を、クライアントのサーバー欄に <code>wss://xxx.onrender.com</code> と入れる。</li>
+</ol>
+<h3>Koyeb / Northflank などの場合</h3>
+<p>「GitHub から Docker でデプロイ」を選び、ポート 8080（または指定された <code>PORT</code>）を公開、ヘルスチェックは <code>GET /</code>。</p>
+<div class="note"><strong>無料枠の注意：</strong> 多くの無料枠は、しばらく誰も来ないと眠り（最初の接続に数十秒）、ディスクは再起動で消えます。
+キャラクターを長く残したい時は、永続ディスクが付く所を選ぶか <code>WRD_SAVE_DIR</code> を永続領域に向けてください。
+サーバーは SIGTERM を受けると全員を保存してから止まります。</div>
+<p>クライアントは各自のパソコンで <code>cargo run -p wrd-client --release</code>（Linux は <code>libasound2-dev libudev-dev pkg-config</code> が必要）。
+環境変数 <code>WRD_SERVER</code> で既定のサーバー欄を変えられます。</p>
+
+<h2 id="log">14. つまずいたところ</h2>
+<table>
+<tr><th>症状</th><th>原因</th><th>直し方</th></tr>
+<tr><td>Harness で押したキーが効かず、画面も変わらない</td><td>入力を「時刻が進んだ回」だけ読んでいた</td><td>届いた入力を貯めておき、次の 1 歩で渡す</td></tr>
+<tr><td>窓いっぱいにならず 1 倍で小さい</td><td>周りの余白で 1248px になり floor(1248/640)=1</td><td>ゲーム中は余白 0、整数倍の損が大きい時は端数倍</td></tr>
+<tr><td>砂漠が黄色く白飛び</td><td>明るい所にも光を足していた</td><td>暗さに比例して光を足す、ブルームの閾値を上げる</td></tr>
+<tr><td>木の陰で自分を見失う</td><td>y の順で木が上に来る</td><td>自分の影絵を半透明で最後に重ねる</td></tr>
+<tr><td>端の矩形で panic</td><td>画面外の fill_rect</td><td>切り取った結果が空なら何もしない</td></tr>
+<tr><td>花の魔物が浮く</td><td>絵ごとに足元の位置が違う</td><td>読み込み時に一番下の不透明な行を探して足元にする</td></tr>
+<tr><td>描画 13.9ms</td><td>光と後処理を全画素・浮動小数で</td><td>半分/1/4 解像度・整数化で 6.4ms</td></tr>
+</table>
+<p>kargui については、不具合を見つけたら「失敗する試験＋修正＋ドキュメント」で PR を送る予定でしたが、今回の範囲では kargui 側の不具合は見つかりませんでした（疑ったものは上の通りアプリ側の誤りでした）。</p>
+
+<h2 id="repro">15. AI に作り直させる時の指示</h2>
+<p>この文書をそのまま渡したうえで、次のように頼むと同じ順番で作れます。</p>
+<pre><code>1. cargo の workspace（shared / server / client / assetgen）を作る。edition 2024。
+2. tools/fetch_assets.py と assetgen で LPC 素材を集め、CREDITS.md を自動で書く。
+3. shared に proto（postcard）・地図生成（seed 固定）・データ・sheet_stats を書く。
+4. server に同期的な World と、tokio の 20Hz ループ（WebSocket + HTTP OK + SIGTERM で保存）を書く。
+5. client: kargui の Surface に 640×360 の Canvas を整数倍で出す。入力は pending に貯める。
+6. 自分は予測、他は 0.1 秒遅れの補間。技は見た目だけ先に出す。
+7. 第 8 章の数値で当たりの演出、第 9 章の方法で音、第 10 章でパッド。
+8. --shot と --ui-shot を最初に作り、絵を見ながら直す。cargo test と警告 0 を保つ。
+9. Dockerfile と render.yaml で公開。</code></pre>
+
+<p style="margin-top:48px;color:var(--dim);font-size:.9em">プログラム: MIT ／ 素材: 各作者のライセンス（<code>assets/CREDITS.md</code>）。
+この文書と wrD Online は Claude Code（Claude Opus 5.5）と一緒に作りました。</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[package]
+name = "wrd-assetgen"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+png = "0.18"
+serde_json = "1"

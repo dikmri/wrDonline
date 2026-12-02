@@ -1,0 +1,10 @@
+# Render の「Blueprint」: リポジトリをつなぐだけで、無料の Web Service としてサーバーが立つ。
+services:
+  - type: web
+    name: wrd-online
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: WRD_SEED
+        value: "20261202"
